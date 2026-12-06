@@ -235,7 +235,10 @@ inline std::size_t hash_combine(std::size_t seed, std::size_t val)
 
 template <class Container, std::enable_if_t<detail::is_stl_container<Container>::value, bool> = true>
 std::ostream& operator<<(std::ostream& os, const Container& c) {
-    os << "[\n";
+    os << "[";
+    if constexpr (detail::is_stl_container<decltype(*c.begin())>::value || std::is_same_v<decltype(*c.begin()), const std::string&>) {
+        os << "\n";
+    }
     for (const auto& el : c) {
         os << el << ", ";
         if constexpr (detail::is_stl_container<decltype(el)>::value || std::is_same_v<decltype(el), const std::string&>) {
