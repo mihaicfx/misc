@@ -121,6 +121,8 @@ namespace detail
 template <typename Arg, typename... Args>
 void print(std::ostream& os, const char* names, const char* sep, Arg&& arg, Args&&... args);
 
+std::ostream& get_print_file();
+
 template <typename T>
 struct Coord2T {
     T i, j;
@@ -135,6 +137,9 @@ struct Coord2T {
     }
     constexpr Coord2T operator*(int factor) const {
         return {i * factor, j * factor};
+    }
+    constexpr Coord2T operator/(int factor) const {
+        return {i / factor, j / factor};
     }
     constexpr Coord2T operator-() const {
         return {-i, -j};
@@ -160,6 +165,7 @@ struct Coord2T {
 } // namespace detail
 
 #define PRINT(...)    utils::detail::print(std::cout, #__VA_ARGS__, "; ", __VA_ARGS__)
+#define PRINT2F(...)    utils::detail::print(utils::detail::get_print_file(), #__VA_ARGS__, "; ", __VA_ARGS__)
 #define EXCEPTION(msg, ...)  utils::MyException::make(msg, #__VA_ARGS__, __VA_ARGS__)
 
 using Coord = detail::Coord2T<int>;
@@ -268,7 +274,10 @@ std::ostream& operator<<(std::ostream& os, const detail::Coord2T<T>& p) {
 
 template <typename... Args>
 std::ostream& operator<<(std::ostream& os, const std::tuple<Args...>& t) {
-    os << "(" << "tuple: todo" << ")";
+    std::apply([&os](const auto&... elems) {
+        std::size_t idx = 0;
+        ((os << (idx++ ? ", " : "") << elems), ...);
+    }, t);
     return os;
 }
 
@@ -295,7 +304,6 @@ struct std::hash<std::array<T, N>> {
 template <typename T>
 struct std::hash<utils::detail::Coord2T<T>> {
     size_t operator()(const utils::detail::Coord2T<T> & x) const {
-        const std::pair pair = {x.i, x.j};
-        return hash<decltype(pair)>()({x.i, x.j});
+        return utils::detail::hash_combine(hash<T>()(x.i), hash<T>()(x.j));
     }
 };

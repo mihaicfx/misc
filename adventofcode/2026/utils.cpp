@@ -1,6 +1,7 @@
 #include "utils.h"
 
 #include <thread>
+#include <fstream>
 
 namespace utils
 {
@@ -156,6 +157,14 @@ void printNextName(std::ostream& os, const char*& p) {
             ++p;
         }
     }
+}
+
+std::ostream& get_print_file() {
+    static std::ofstream os;
+    if (!os.is_open()) {
+        os.open("debug.txt", std::ofstream::out | std::ofstream::trunc);
+    }
+    return os;
 }
 
 } // namespace detail
