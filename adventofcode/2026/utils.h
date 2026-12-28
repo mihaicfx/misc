@@ -79,7 +79,7 @@ struct FileReader {
 
     bool nextLine();
     LineReader getLine();
-    std::tuple<std::vector<std::string>, int, int> allLines();
+    std::tuple<std::vector<std::string>, int, int> readMatrix();
 
     iterator begin() {
         if (nextLine()) {

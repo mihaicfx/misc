@@ -34,11 +34,12 @@ bool FileReader::nextLine() {
     return read;
 }
 
-std::tuple<std::vector<std::string>, int, int> FileReader::allLines() {
+std::tuple<std::vector<std::string>, int, int> FileReader::readMatrix() {
     int m = 0;
     std::vector<std::string> lines;
     while (nextLine()) {
         getLine();
+        if (line.empty()) break;
         if (m != line.size()) {
             m = !m? line.size(): -1;
         }

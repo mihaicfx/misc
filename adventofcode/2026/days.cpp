@@ -20,16 +20,102 @@
 #include <unordered_map>
 #include <thread>
 #include <optional>
+#include <cassert>
 
 //-----------------------------------------------------------------------------
 DAY(12, utils::FileReader& reader, int part) {
+    if (part == 2) return;
     long long res = 0;
+    using Map = std::tuple<std::vector<std::string>, int, int>;
+    std::unordered_map<char, Map> rec, mun;
     for (auto line : reader) {
-        int a = 0;
-        if (!line.read("%d", &a)) {
-            throw utils::MyException("error reading number");
+        char c = 0;
+        if (line.read("Room \"%c\":", &c)) {
+            reader.nextLine();
+            rec[c] = reader.readMatrix();
+            mun[c] = reader.readMatrix();
+            reader.nextLine();
         }
     }
+    using M = std::array<std::array<long long, 4>, 4>;
+    std::unordered_map<char, M> d4;
+    for (auto& [c, mm] : mun) {
+        auto& [map, n, m] = mm;
+        std::array<utils::Coord, 4> dest;
+        for (int k = 0; k < 4; ++k) {
+            const auto d = utils::dir::UDLR[k];
+            dest[k] = {(n / 2) * (1 + d.i), (m / 2) * (1 + d. j)};
+        }
+        for (int k = 0; k < 4; ++k) {
+            std::unordered_set<utils::Coord> vis;
+            std::queue<std::pair<utils::Coord, int>> q;
+            q.push({dest[k], 1});
+            vis.insert(dest[k]);
+            while (!q.empty()) {
+                const auto [pos, dis] = q.front();
+                q.pop();
+                for (auto d : utils::dir::UDLR) {
+                    const auto p = pos + d;
+                    if (p.inside(n, m) && map[p.i][p.j] == '.' && vis.find(p) == vis.end()) {
+                        q.push({p, dis + 1});
+                        vis.insert(p);
+                        auto it = std::find(dest.begin(), dest.end(), p);
+                        if (it != dest.end()) {
+                            int kk = std::distance(dest.begin(), it);
+                            if (k != kk) {
+                                d4[c][k][kk] = dis + 1;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    PRINT2F(d4);
+    for (int rep = 0; rep < 9; ++rep) {
+        std::unordered_map<char, M> d42;
+        for (auto& [c, mm] : rec) {
+            auto& [map, n, m] = mm;
+            assert(n == m); // assuming n == m
+            for (int k = 0; k < 4; ++k) {
+                //for (int i = 1; i < n - 1; ++i) { // margin walk
+                int i = n / 2; // assume that we have connections only between centers of the squares
+                const utils::Coord p = {(k < 2? (k % 2) * (n - 1): i), (k < 2? i: (k % 2) * (n - 1))};
+                std::unordered_set<std::pair<utils::Coord, int>> vis;
+                using E = std::tuple<long long, utils::Coord, int>;
+                std::priority_queue<E, std::vector<E>, std::greater<E>> q;
+                vis.insert({p, k});
+                q.push({0, p, k});
+                //PRINT2F(c, p);
+                while (!q.empty()) {
+                    const auto [dis, pos, kp] = q.top();
+                    //PRINT2F(pos, dis, kp);
+                    q.pop();
+                    if (!pos.inside(n, m)) {
+                        int k2 = pos.i < 0? 0: pos.i >= n? 1: pos.j < 0? 2: 3;
+                        if (k != k2) {
+                            //PRINT2F(c, i, k, kp, k2, pos, dis);
+                            d42[c][k][k2] = dis;
+                        }
+                        continue;
+                    }
+                    const char sym = map[pos.i][pos.j];
+                    const auto& dd = d4[sym];
+                    for (int kk = 0; kk < 4; ++kk) {
+                        const auto p = pos + utils::dir::UDLR[kk];
+                        if (dd[kp][kk]) { // let it go outside
+                            q.push({dis + dd[kp][kk], p, kk ^ 1});
+                            vis.insert({p, kk ^ 1});
+                        }
+                    }
+                }
+            }
+        }
+        //PRINT(d42['T'][2][3]);
+        //PRINT2F(d42);
+        std::swap(d4, d42);
+    }
+    res = d4['T'][2][3] - 1;
     printf("Res%d = %lld\n", part, res);
 }
 //-----------------------------------------------------------------------------
@@ -213,7 +299,7 @@ bool operator==(const Day9_PathElem& a, const Day9_PathElem& b) { return a.p == 
 
 DAY(9, utils::FileReader& reader, int part) {
     long long res = 0;
-    auto [map, n, m] = reader.allLines();
+    auto [map, n, m] = reader.readMatrix();
     enum { U = 0, D = 1, L = 2, R = 3, F = 0, B = 1, P = 2 };
     std::unordered_map<char, int> ms = {{'|', 2}, {'-', 3}, {'F', 5}, {'7', 7}, {'L', 11}, {'J', 13}};
     std::array<const char*, 4> pipes = {"|F7", "|LJ", "-FL", "-7J"};
@@ -382,22 +468,6 @@ DAY(9, utils::FileReader& reader, int part) {
             }
             return full_sol;
         };
-        const auto split_reachable_ends = [&](std::vector<utils::Coord>& ends) {
-            auto it = ends.begin();
-            std::vector<utils::Coord> q{*it++};
-            for (int i = 0; i < q.size(); ++i) {
-                for (auto d : utils::dir::UDLR) {
-                    const auto p = q[i] + d;
-                    if (p.inside(m, n) && map[p.i][p.j] == ',' && std::find(q.begin(), q.end(), p) == q.end()) {
-                        q.push_back(p);
-                        if (auto pi = std::find(ends.begin(), ends.end(), p); pi != ends.end()) {
-                            std::swap(*it++, *pi);
-                        }
-                    }
-                }
-            }
-            return it;
-        };
 
         bool done = false;
         while (!done) {
@@ -425,8 +495,7 @@ DAY(9, utils::FileReader& reader, int part) {
                             }
                             //PRINT(p, full_sol.size(), sol.size());
                         }
-                        if (sol.size() == 1 || ends[i].size() == 2) {
-                            std::reverse(sol.begin(), sol.end()); // take largest one
+                        if (sol.size() == 1) {
                             for (int i = 1; i < sol[0].size(); ++i) {
                                 const auto& [p, c, _] = sol[0][i];
                                 map[p.i][p.j] = c;
@@ -445,21 +514,8 @@ DAY(9, utils::FileReader& reader, int part) {
                 }
                 std::swap(ends[i], ne); // keep only unused ends
             }
-            if (done) {
-                int ne = ends.size();
-                for (int i = 0; i < ne; ++i) {
-                    if (!ends[i].empty()) {
-                        auto it = split_reachable_ends(ends[i]);
-                        if (it != ends[i].end()) {
-                            ends.push_back(std::vector<utils::Coord>(it, ends[i].end()));
-                            ends[i].resize(std::distance(ends[i].begin(), it));
-                            done = false;
-                        }
-                    }
-                }
-            }
         }
-        PRINT2F(map);
+        // PRINT2F(map);
         const auto still_open = std::accumulate(map.begin(), map.end(), (size_t)0, [](size_t a, const auto& line) { return a + std::count(line.begin(), line.end(), ','); } );
         PRINT(still_open);
     }
@@ -933,7 +989,7 @@ DAY(4, utils::FileReader& reader, int part) {
 //-----------------------------------------------------------------------------
 DAY(3, utils::FileReader& reader, int part) {
     long long res = 0;
-    auto [map, n, m] = reader.allLines();
+    auto [map, n, m] = reader.readMatrix();
     for (int i = 0; i < n; ++i) {
         for (int j = 0; j < m; ++j) {
             if (map[i][j] == '#') {
