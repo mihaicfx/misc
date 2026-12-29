@@ -602,7 +602,9 @@ DAY(7, utils::FileReader& reader, int part) {
         } else if (line.read("%s is between %s and %s", &a, &b, &c)) {
             ii = Instr{3, sid.set(b), sid.set(c), {}};
         } else {
-            throw EXCEPTION("error reading line", line.get());
+            PRINTD("stopped at: ", line.get().empty()? "<empty line>": line.get()); // support unused trailing data
+            break;
+            //throw EXCEPTION("error reading line", line.get());
         }
         const int aa = sid.set(a);
         if (ii.type == 1) {
@@ -611,40 +613,84 @@ DAY(7, utils::FileReader& reader, int part) {
         } else {
             ins[aa].push_back(ii);
         }
-        if (part == 2) {
-            if (ii.type == 2) {
-                ins[ii.b].push_back({2, aa, E, -ii.p});
-            } else if (ii.type == 3) {
-                ins[ii.b].push_back({4, ii.c, aa, {}});
-                ins[ii.c].push_back({4, ii.b, aa, {}});
+    }
+    // instruction adders
+    const auto check_add_ins = [&](int a, Day7_instr i) -> bool {
+        for (const auto& ii : ins[a]) {
+            if (i.type == ii.type && i.b == ii.b && i.c == ii.c) {
+                if (i.p != ii.p) PRINT(sid.get(a), i.type, sid.get(i.b), sid.get(i.c));
+                return false;
             }
         }
-    }
-    std::unordered_map<int, std::vector<Instr>> ins2;
+        ins[a].push_back(i);
+    };
+    const auto check_add_ins_rev = [&](int a, Day7_instr i) -> bool {
+        bool res = false;
+        if (i.type == 2) {
+            res |= check_add_ins(i.b, {2, a, E, -i.p});
+        } else if (i.type == 3) {
+            res |= check_add_ins(i.b, {4, i.c, a, {}});
+            res |= check_add_ins(i.c, {4, i.b, a, {}});
+        }
+        return res;
+    };
+    const auto check_add_ins_pair = [&](int a, Day7_instr i) -> bool {
+        return check_add_ins(a, i) | check_add_ins_rev(a, i);
+    };
+
+    // extract new information
     if (part == 2) {
+        // add reverse instructions
+        for (int a = E + 1; a <= sid.size(); ++a) {
+            for (auto& ii : ins[a]) {
+                check_add_ins_rev(a, ii);
+            }
+        }
+        // expand other cases
         for (int a = E + 1; a <= sid.size(); ++a) {
             auto& l = ins[a];
             for (int i = 0; i < l.size(); ++i) {
                 if (l[i].type == 2) {
+                    // each A is at X from B and A is at Y from C, turns into a B at (Y - X) from C
                     for (int j = i + 1; j < l.size(); ++j) {
                         if (l[j].type == 2) {
                             const auto d = l[j].p - l[i].p;
-                            ins2[l[i].b].push_back({2, l[j].b, E, d});
-                            ins2[l[j].b].push_back({2, l[i].b, E, -d});
+                            check_add_ins_pair(l[i].b, {2, l[j].b, E, d});
+                        }
+                    }
+                } else if (l[i].type == 3) {
+                    // A is between A1 and A2, B is between B1 and B2, and we have relations A1-B1 and A2-B2, we can derive A-B
+                    for (const auto& iib : ins[l[i].b]) {
+                        if (iib.type == 2) {
+                            for (const auto& iic : ins[l[i].c]) {
+                                if (iic.type == 2) {
+                                    for (const auto& iid : ins[iib.b]) {
+                                        if (iid.type == 4 && iid.b == iic.b) {
+                                            const auto d = (iib.p + iic.p) / 2;
+                                            check_add_ins_pair(a, {2, iid.c, E, d});
+                                            //PRINT(sid.get(a), sid.get(iid.c), d);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else if (l[i].type == 4) {
+                    // if A is mid of B and C and also of D and C, make B = C
+                    for (int j = i + 1; j < l.size(); ++j) {
+                        if (l[j].type == 4) {
+                            if (l[i].b == l[j].b) {
+                                check_add_ins_pair(l[i].c, {2, l[j].c, E, {0,0}});
+                            } else if (l[i].c == l[j].c) {
+                                check_add_ins_pair(l[i].b, {2, l[j].b, E, {0,0}});
+                            }
                         }
                     }
                 }
             }
         }
     }
-    for (auto& [k,v] : ins2) {
-        for (auto ii : v) {
-            ins[k].push_back(ii);
-        }
-    }
     int target = sid.get(part == 1? "SHOVEL": "X");
-
-    // PART 2 DOES NOT WORK YET !!
 
     bool changed = true;
     while (!ok[target] && changed) {
@@ -673,21 +719,6 @@ DAY(7, utils::FileReader& reader, int part) {
                             } else {
                                 coord = cc + (cc - bc);
                             }
-                        } else if (type == 3) {
-                            for (const auto& iib : ins[b]) {
-                                if (iib.type == 2) {
-                                    for (const auto& iic : ins[c]) {
-                                        if (iic.type == 2) {
-                                            for (const auto& iid : ins[iib.b]) {
-                                                if (iid.type == 4 && ok[iid.c]) {
-                                                    coord = ins[iid.c].front().p - (iib.p + iic.p) / 2;
-                                                    //PRINT(sid.get(a), type, sid.get(b), sid.get(c), sid.get(iib.b), sid.get(iic.b), sid.get(iid.c), ins[iid.c].front().p, iib.p, iic.p, *coord);
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
                         }
                         break;
                     default:
@@ -704,111 +735,9 @@ DAY(7, utils::FileReader& reader, int part) {
         }
     }
 
-    PRINT(std::count(ok.begin(), ok.end(), 1), ok[target]);
-    std::stack<std::pair<int, std::string>> q;
-    std::vector<int> vis(1000);
-    q.push({target, ""});
-    vis[E] = 1;
-    vis[target] = 1;
-    while (!q.empty()) {
-        auto [a,t] = q.top();
-        printf("%s%s%s\n", t.c_str(), sid.get(a).c_str(), ins[a].front().type == 1? " ok": "");
-        q.pop();
-        for (const auto& ii : ins[a]) {
-            for (auto x : {ii.b, ii.c}) {
-                if (!vis[x]) {
-                    q.push({x, t + " "});
-                    vis[x] = 1;
-                }
-            }
-        }
-    }
-
     utils::Coord res = ins[target].front().p;
     printf("Res%d = %d,%d\n", part, res.i, res.j);
 }
-
-/* DFS solution:
-    const auto try_get_coord = [&ins](int s) -> std::optional<utils::Coord> {
-        for (const auto& ii2 : ins[s]) {
-            if (ii2.type == 1) {
-                return ii2.p;
-            }
-            return {};
-        }
-    };
-    int target = sid.get(part == 1? "SHOVEL": "X");
-    std::vector<int> vis(1000);
-    std::stack<int> st;
-    st.push(target);
-    if (part == 1) return;
-    while (!st.empty()) {
-        std::vector<int> resolve;
-        std::optional<utils::Coord> coord;
-        const int a = st.top();
-        const bool first = !vis[a];
-        PRINT(sid.get(a), vis[a]);
-        if (first) {
-            vis[a] = st.size();
-        } else if (vis[a] != st.size()) {
-            st.pop();
-            continue;
-        }
-        for (const auto& ii : ins[a]) {
-            const auto& [type, b, c, p] = ii;
-            PRINT(sid.get(a), type, sid.get(b), sid.get(c), p);
-            switch (type) {
-                case 1:
-                    coord = p;
-                    break;
-                case 2:
-                    if (auto bc = try_get_coord(b); bc) {
-                        coord = p + *bc;
-                    } else {
-                        resolve.push_back(b);
-                    }
-                    break;
-                case 3:
-                case 4:
-                {
-                    auto bc = try_get_coord(b);
-                    if (!bc) {
-                        resolve.push_back(b);
-                    }
-                    auto cc = try_get_coord(c);
-                    if (!cc) {
-                        resolve.push_back(c);
-                    }
-                    if (bc && cc) {
-                        if (type == 3) {
-                            coord = (*bc + *cc) / 2;
-                        } else {
-                            coord = *cc + (*cc - *bc);
-                        }
-                    }
-                }   break;
-                default:
-                    PRINT(sid.get(a));
-                    break;
-            }
-        }
-        if (coord) {
-            ins[a] = {{1, E, E, *coord}};
-            PRINT(sid.get(a), *coord);
-            st.pop();
-            vis[a] = -1;
-        } else if (first) {
-            for (auto s : resolve) {
-                if (!vis[s]) {
-                    st.push(s);
-                }
-            }
-        } else {
-            vis[a] = -1;
-            PRINT(sid.get(a)); getchar();
-        }
-    }
-*/
 //-----------------------------------------------------------------------------
 DAY(6, utils::FileReader& reader, int part) {
     if (part == 2) return;

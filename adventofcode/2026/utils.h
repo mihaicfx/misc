@@ -165,7 +165,8 @@ struct Coord2T {
 } // namespace detail
 
 #define PRINT(...)    utils::detail::print(std::cout, #__VA_ARGS__, "; ", __VA_ARGS__)
-#define PRINT2F(...)    utils::detail::print(utils::detail::get_print_file(), #__VA_ARGS__, "; ", __VA_ARGS__)
+#define PRINT2F(...)  utils::detail::print(utils::detail::get_print_file(), #__VA_ARGS__, "; ", __VA_ARGS__)
+#define PRINTD(...)   utils::detail::printd(std::cout, __VA_ARGS__)
 #define EXCEPTION(msg, ...)  utils::MyException::make(msg, #__VA_ARGS__, __VA_ARGS__)
 
 using Coord = detail::Coord2T<int>;
@@ -212,6 +213,12 @@ void print(std::ostream& os, const char* names, const char* sep, Arg&& arg, Args
     printNextName(os, names); os << std::forward<Arg>(arg) << sep;
     ((printNextName(os, names), os << std::forward<Args>(args) << sep), ...);
     if (!strchr(sep, '\n')) os << "\n";
+}
+
+template <typename... Args>
+void printd(std::ostream& os, Args&&... args) {
+    ((os << std::forward<Args>(args)), ...);
+    os << "\n";
 }
 
 namespace is_stl_container_impl {
