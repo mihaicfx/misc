@@ -220,7 +220,7 @@ int Day10_part1(std::vector<std::string>& map) {
             }
         }
     }
-    PRINT(res);
+    //PRINT(res);
     return res;
 }
 
@@ -228,6 +228,7 @@ int Day10_part2(std::vector<std::string>& map) {
     const int n = map.size();
     const int m = map[0].size();
     int res = 0;
+    std::queue<std::pair<utils::Coord, int>> qd;
     using E = std::array<unsigned char, 24>;
     E pos{};
     int np = 0;
@@ -236,20 +237,33 @@ int Day10_part2(std::vector<std::string>& map) {
             if (map[i][j] == '@') {
                 pos[np++] = i;
                 pos[np++] = j;
+            } else if (map[i][j] == 'S') {
+                qd.push({{i, j}, 0});
             }
         }
     }
-    std::queue<std::pair<E, int>> q;
+    std::vector<std::vector<int>> dat(n, std::vector<int>(m));
+    while (!qd.empty()) {
+        const auto [pos, dist] = qd.front();
+        qd.pop();
+        for (const auto d : utils::dir::UDLR) {
+            const auto p = pos + d;
+            if ((map[p.i][p.j] == '.' || map[p.i][p.j] == '@') && dat[p.i][p.j] == 0) {
+                dat[p.i][p.j] = dist + 1;
+                qd.push({p, dist + 1});
+            }
+        }
+    }
+    using QE = std::tuple<int, int, E>;
+    std::priority_queue<QE, std::vector<QE>, std::greater<QE>> q;
     std::unordered_set<E> vis;
-    q.push({pos, 0});
+    q.push({0, 0, pos});
     vis.insert(pos);
-    int pds = 0;
     while (!q.empty()) {
-        auto [pos, dist] = q.front();
+        auto [edist, dist, pos] = q.top();
         q.pop();
-        if (dist != pds) { PRINT(dist); pds = dist; }
         for (auto d : utils::dir::UDLR) {
-            int found = 0;
+            int mdat = 0;
             auto pos2 = pos;
             for (int i = 0; i < np; i += 2) {
                 const auto p = utils::Coord{pos[i], pos[i + 1]} + d;
@@ -257,20 +271,19 @@ int Day10_part2(std::vector<std::string>& map) {
                     pos2[i] = p.i;
                     pos2[i + 1] = p.j;
                 }
-                if (map[pos2[i]][pos2[i + 1]] == 'S') {
-                    found++;
-                }
+                mdat = std::max(mdat, dat[pos2[i]][pos2[i + 1]]);
             }
-            if (found == np / 2) {
+            if (mdat == 0) {
+                //PRINT(dist + 1);
                 return dist + 1;
             }
             if (vis.find(pos2) == vis.end()) {
-                q.push({pos2, dist + 1});
+                q.push({mdat + dist, dist + 1, pos2});
                 vis.insert(pos2);
             }
         }
     }
-    return res;
+    return -1;
 }
 
 DAY(10, utils::FileReader& reader, int part) {
